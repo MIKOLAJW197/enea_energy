@@ -5,6 +5,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0-dev] - 2026-12-02
+
+### Added
+
+- Optional **manual billing period start** in the config flow and reconfigure
+  (Polish: „Początek okresu rozliczeniowego”). When set, it overrides the
+  portal date; once a year has passed it rolls to the same day next year.
+  Empty = portal date (previous behaviour)
+- Date sensor **Początek okresu rozliczeniowego** showing the start in use, with
+  `source` (`manual` / `portal`), `manual_start_date`, `portal_start_date` and
+  `balance_period_end` attributes
+
+### Fixed
+
+- Wrong totals when Portal Odbiorcy reports a different billing period start
+  than the actual contract (workaround via the manual start date)
+
+### Changed
+
+- Manifest version check and Release workflow accept pre-release suffixes
+  (`vX.Y.Z-dev`); such tags are published as GitHub pre-releases
+
 ## [2.0.2] - 2026-11-20
 
 ### Changed

@@ -31,6 +31,10 @@ The integration is UI-configured (config flow). Auth is e-mail + password.
 - **Billing period**: from dashboard `billingWeekData`. Each sync requests
   `start` → `start + 1 year − 1 day` once per series (pobrana + oddana) after
   balancing and reads **`sumConsumption`**.
+- **Manual period start** (`manual_start_date`, optional in config flow / reconfigure)
+ overrides the portal date and rolls to the same day each year
+ (`billing_period.current_period_start`). The `period_start` date sensor shows the
+ start in use and its `source` (`manual` / `portal`).
 - **Refresh**: every 3 hours (`DataUpdateCoordinator.update_interval`), plus
   setup / reload.
 - **`default_config` / `go2rtc`**: may log a setup failure if the optional `go2rtc`

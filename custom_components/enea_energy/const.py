@@ -7,6 +7,9 @@ DOMAIN = "enea_energy"
 CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
 CONF_START_DATE = "start_date"
+# Optional user-provided billing period start; overrides the portal date and
+# rolls forward by whole years once the period has elapsed.
+CONF_MANUAL_START_DATE = "manual_start_date"
 CONF_METER_ID = "meter_id"
 CONF_METER_CODE = "meter_code"
 # Share of exported energy counted as recoverable (prosumer, default 80%).

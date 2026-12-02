@@ -35,6 +35,13 @@ config/custom_components/enea_energy/
 
 HACS users install from the repository tag; they do not need the zip.
 
+## Pre-release (`-dev`) builds
+
+For test builds, use a pre-release suffix, e.g. `2.1.0-dev` in `manifest.json`
+and tag `v2.1.0-dev`. The Release workflow publishes any tag containing `-` as a
+GitHub **pre-release**; HACS shows it only when "Show beta versions" is enabled
+for the repository. Drop the suffix (`2.1.0`) for the final release.
+
 ## Version rules
 
 | Change | Bump |
