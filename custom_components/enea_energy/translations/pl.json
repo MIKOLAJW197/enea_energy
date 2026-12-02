@@ -3,11 +3,15 @@
     "step": {
       "user": {
         "title": "Enea Energy",
-        "description": "Logowanie do Portalu Odbiorcy Enea. Dane są **po bilansowaniu** dla całego okresu (start → +1 rok). Początek okresu pobierany jest automatycznie z portalu. Odświeżanie co 3 godziny.",
+        "description": "Logowanie do Portalu Odbiorcy Enea. Dane są **po bilansowaniu** dla całego okresu (start → +1 rok). Początek okresu pobierany jest automatycznie z portalu, chyba że podasz go ręcznie — wtedy co roku przechodzi na tę samą datę. Odświeżanie co 3 godziny.",
         "data": {
           "username": "E-mail",
           "password": "Hasło",
-          "export_recovery_percent": "Odbiór energii oddanej do sieci (prosument)"
+          "export_recovery_percent": "Odbiór energii oddanej do sieci (prosument)",
+          "manual_start_date": "Początek okresu rozliczeniowego (opcjonalnie)"
+        },
+        "data_description": {
+          "manual_start_date": "Zostaw puste, aby użyć daty z portalu. Po upływie roku od tej daty integracja przechodzi na ten sam dzień w kolejnym roku."
         }
       },
       "meter": {
@@ -19,11 +23,15 @@
       },
       "reconfigure": {
         "title": "Enea Energy",
-        "description": "Zmiana konta lub % odbioru. Puste hasło = bez zmiany. Data okresu zostanie odświeżona z portalu.",
+        "description": "Zmiana konta, % odbioru lub początku okresu. Puste hasło = bez zmiany. Pusta data początku = data z portalu.",
         "data": {
           "username": "E-mail",
           "password": "Hasło (puste = bez zmiany)",
-          "export_recovery_percent": "Odbiór energii oddanej do sieci (prosument)"
+          "export_recovery_percent": "Odbiór energii oddanej do sieci (prosument)",
+          "manual_start_date": "Początek okresu rozliczeniowego (opcjonalnie)"
+        },
+        "data_description": {
+          "manual_start_date": "Zostaw puste, aby użyć daty z portalu. Po upływie roku od tej daty integracja przechodzi na ten sam dzień w kolejnym roku."
         }
       },
       "reauth_confirm": {
@@ -39,7 +47,8 @@
       "invalid_auth": "Niepoprawny e-mail lub hasło.",
       "no_meters": "Brak punktów poboru na tym koncie.",
       "no_billing_period": "Nie udało się odczytać początku okresu rozliczeniowego z portalu.",
-      "cannot_connect": "Nie udało się połączyć z Portalem Odbiorcy Enea."
+      "cannot_connect": "Nie udało się połączyć z Portalem Odbiorcy Enea.",
+      "invalid_start_date": "Niepoprawna data początku okresu."
     },
     "abort": {
       "reconfigure_successful": "Zapisano ustawienia. Integracja została przeładowana.",
@@ -66,6 +75,9 @@
       },
       "period_export": {
         "name": "Energia oddana (okres)"
+      },
+      "period_start": {
+        "name": "Początek okresu rozliczeniowego"
       }
     }
   }

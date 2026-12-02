@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 from typing import Any
 
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
+from homeassistant.helpers.selector import (
+    DateSelector,
+    SelectSelector,
+    SelectSelectorConfig,
+)
 
 from .const import (
     CONF_EXPORT_RECOVERY_PERCENT,
+    CONF_MANUAL_START_DATE,
     CONF_METER_CODE,
     CONF_METER_ID,
     CONF_PASSWORD,
@@ -37,6 +43,20 @@ def _normalize_export_recovery_percent(value: Any) -> int:
     if pct not in EXPORT_RECOVERY_PERCENT_OPTIONS:
         return DEFAULT_EXPORT_RECOVERY_PERCENT
     return pct
+
+
+def _normalize_manual_start_date(value: Any) -> str | None:
+    """ISO date string, or ``None`` when empty. Raises ``ValueError`` if malformed."""
+    if value is None or not str(value).strip():
+        return None
+    return date.fromisoformat(str(value).strip()).isoformat()
+
+
+def _manual_start_field(default: str | None) -> vol.Optional:
+    return vol.Optional(
+        CONF_MANUAL_START_DATE,
+        description={"suggested_value": default} if default else None,
+    )
 
 
 class InvalidAuth(HomeAssistantError):
@@ -77,35 +97,43 @@ async def _build_entry_data(
     password: str,
     meter_id: int,
     export_pct: int,
+    manual_start: str | None = None,
 ) -> dict[str, Any]:
     client = EneaClient(username, password, meter_id=meter_id)
+    start: date | None = None
     try:
         meter = await client.async_validate()
-        start = await client.async_billing_period_start(meter_id)
+        try:
+            start = await client.async_billing_period_start(meter_id)
+        except EneaClientConfigError as err:
+            if manual_start is None:
+                raise NoBillingPeriod from err
+            _LOGGER.debug("Enea: no portal billing period, using manual date: %s", err)
     except EneaClientAuthError as err:
         raise InvalidAuth from err
     except EneaClientConfigError as err:
-        msg = str(err).lower()
-        if "billing period" in msg:
-            raise NoBillingPeriod from err
         raise NoMeters from err
     except EneaClientUnavailableError as err:
         raise CannotConnect from err
     finally:
         await client.close()
 
-    return {
+    data: dict[str, Any] = {
         CONF_USERNAME: username,
         CONF_PASSWORD: password,
         CONF_METER_ID: int(meter["id"]),
         CONF_METER_CODE: str(meter.get("code") or meter["id"]),
-        CONF_START_DATE: start.isoformat(),
         CONF_EXPORT_RECOVERY_PERCENT: export_pct,
     }
+    if start is not None:
+        data[CONF_START_DATE] = start.isoformat()
+    if manual_start is not None:
+        data[CONF_MANUAL_START_DATE] = manual_start
+    return data
 
 
 class EneaEnergyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """E-mail / password / recovery % — start date comes from the portal."""
+    """E-mail / password / recovery % / optional period start (else from portal)."""
 
     VERSION = 6
 
@@ -114,6 +142,7 @@ class EneaEnergyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._password: str = ""
         self._meters: list[dict[str, Any]] = []
         self._export_pct: int = DEFAULT_EXPORT_RECOVERY_PERCENT
+        self._manual_start: str | None = None
 
     def _user_schema(self) -> vol.Schema:
         username_field = (
@@ -129,6 +158,7 @@ class EneaEnergyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_EXPORT_RECOVERY_PERCENT,
                     default=self._export_pct,
                 ): vol.In(EXPORT_RECOVERY_PERCENT_OPTIONS),
+                _manual_start_field(self._manual_start): DateSelector(),
             }
         )
 
@@ -142,6 +172,15 @@ class EneaEnergyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._export_pct = _normalize_export_recovery_percent(
                 user_input.get(CONF_EXPORT_RECOVERY_PERCENT)
             )
+            try:
+                self._manual_start = _normalize_manual_start_date(
+                    user_input.get(CONF_MANUAL_START_DATE)
+                )
+            except ValueError:
+                errors[CONF_MANUAL_START_DATE] = "invalid_start_date"
+                return self.async_show_form(
+                    step_id="user", data_schema=self._user_schema(), errors=errors
+                )
             try:
                 self._meters = await _login_and_list_meters(
                     self._username, self._password
@@ -206,6 +245,7 @@ class EneaEnergyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 password=self._password,
                 meter_id=int(meter["id"]),
                 export_pct=self._export_pct,
+                manual_start=self._manual_start,
             )
         except InvalidAuth:
             return self.async_show_form(
@@ -242,28 +282,41 @@ class EneaEnergyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
             )
             try:
-                data = await _build_entry_data(
-                    username=username,
-                    password=password,
-                    meter_id=int(entry.data[CONF_METER_ID]),
-                    export_pct=export_pct,
+                manual_start = _normalize_manual_start_date(
+                    user_input.get(CONF_MANUAL_START_DATE)
                 )
-            except InvalidAuth:
-                errors["base"] = "invalid_auth"
-            except NoBillingPeriod:
-                errors["base"] = "no_billing_period"
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
-            except NoMeters:
-                errors["base"] = "no_meters"
-            except Exception:
-                _LOGGER.exception("Enea Energy: unexpected error during reconfigure")
-                errors["base"] = "cannot_connect"
+            except ValueError:
+                errors[CONF_MANUAL_START_DATE] = "invalid_start_date"
             else:
-                self.hass.config_entries.async_update_entry(entry, data=data)
-                await self.hass.config_entries.async_reload(entry.entry_id)
-                return self.async_abort(reason="reconfigure_successful")
+                try:
+                    data = await _build_entry_data(
+                        username=username,
+                        password=password,
+                        meter_id=int(entry.data[CONF_METER_ID]),
+                        export_pct=export_pct,
+                        manual_start=manual_start,
+                    )
+                except InvalidAuth:
+                    errors["base"] = "invalid_auth"
+                except NoBillingPeriod:
+                    errors["base"] = "no_billing_period"
+                except CannotConnect:
+                    errors["base"] = "cannot_connect"
+                except NoMeters:
+                    errors["base"] = "no_meters"
+                except Exception:
+                    _LOGGER.exception("Enea Energy: unexpected error during reconfigure")
+                    errors["base"] = "cannot_connect"
+                else:
+                    self.hass.config_entries.async_update_entry(entry, data=data)
+                    await self.hass.config_entries.async_reload(entry.entry_id)
+                    return self.async_abort(reason="reconfigure_successful")
 
+        suggested_manual = (
+            user_input.get(CONF_MANUAL_START_DATE)
+            if user_input is not None
+            else entry.data.get(CONF_MANUAL_START_DATE)
+        )
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=vol.Schema(
@@ -278,6 +331,7 @@ class EneaEnergyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             entry.data.get(CONF_EXPORT_RECOVERY_PERCENT)
                         ),
                     ): vol.In(EXPORT_RECOVERY_PERCENT_OPTIONS),
+                    _manual_start_field(suggested_manual): DateSelector(),
                 }
             ),
             errors=errors,
@@ -304,6 +358,7 @@ class EneaEnergyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     export_pct=_normalize_export_recovery_percent(
                         entry.data.get(CONF_EXPORT_RECOVERY_PERCENT)
                     ),
+                    manual_start=entry.data.get(CONF_MANUAL_START_DATE),
                 )
             except InvalidAuth:
                 errors["base"] = "invalid_auth"

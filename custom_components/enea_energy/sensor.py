@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
@@ -34,6 +35,7 @@ async def async_setup_entry(
             EneaEnergyBalanceSensor(coordinator),
             EneaPeriodImportSensor(coordinator),
             EneaPeriodExportSensor(coordinator),
+            EneaPeriodStartSensor(coordinator),
         ]
     )
 
@@ -71,6 +73,7 @@ class _EneaPeriodSensor(CoordinatorEntity[EneaEnergyCoordinator], SensorEntity):
             "balance_period_start": data.get("balance_period_start"),
             "balance_period_end": data.get("balance_period_end"),
             "configured_start_date": data.get("configured_start_date"),
+            "period_start_source": data.get("period_start_source"),
             "export_recovery_percent": data.get("export_recovery_percent"),
             "refreshed_at": data.get("refreshed_at"),
         }
@@ -119,3 +122,37 @@ class EneaPeriodExportSensor(_EneaPeriodSensor):
 
     def __init__(self, coordinator: EneaEnergyCoordinator) -> None:
         super().__init__(coordinator, "period_export")
+
+
+class EneaPeriodStartSensor(CoordinatorEntity[EneaEnergyCoordinator], SensorEntity):
+    """Billing period start actually used for the totals (manual or portal)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "period_start"
+    _attr_device_class = SensorDeviceClass.DATE
+    _attr_icon = "mdi:calendar-start"
+
+    def __init__(self, coordinator: EneaEnergyCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.entry.entry_id}_period_start"
+        self._attr_device_info = coordinator.device_info
+
+    @property
+    def native_value(self) -> date | None:
+        if self.coordinator.data is None:
+            return None
+        value = self.coordinator.data.get("balance_period_start")
+        return date.fromisoformat(value) if value else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self.coordinator.data is None:
+            return None
+        data = self.coordinator.data
+        return {
+            "source": data.get("period_start_source"),
+            "balance_period_end": data.get("balance_period_end"),
+            "manual_start_date": data.get("manual_start_date"),
+            "portal_start_date": data.get("portal_start_date"),
+            "refreshed_at": data.get("refreshed_at"),
+        }

@@ -3,11 +3,15 @@
     "step": {
       "user": {
         "title": "Enea Energy",
-        "description": "Sign in to Portal Odbiorcy Enea. Data is fetched **after balancing** for the whole period (start → +1 year). The billing period start is read automatically from the portal. Refresh runs every 3 hours.",
+        "description": "Sign in to Portal Odbiorcy Enea. Data is fetched **after balancing** for the whole period (start → +1 year). The billing period start is read automatically from the portal unless you enter it manually — then it moves to the same date every year. Refresh runs every 3 hours.",
         "data": {
           "username": "E-mail",
           "password": "Password",
-          "export_recovery_percent": "Recovered share of exported energy (prosumer)"
+          "export_recovery_percent": "Recovered share of exported energy (prosumer)",
+          "manual_start_date": "Billing period start (optional)"
+        },
+        "data_description": {
+          "manual_start_date": "Leave empty to use the date from the portal. Once a year has passed since this date, the integration moves to the same day next year."
         }
       },
       "meter": {
@@ -19,11 +23,15 @@
       },
       "reconfigure": {
         "title": "Enea Energy",
-        "description": "Change account or recovery %. Leave password empty to keep the current one. The period start is refreshed from the portal.",
+        "description": "Change account, recovery % or period start. Leave password empty to keep the current one. Empty start date = use the portal date.",
         "data": {
           "username": "E-mail",
           "password": "Password (empty = keep current)",
-          "export_recovery_percent": "Recovered share of exported energy (prosumer)"
+          "export_recovery_percent": "Recovered share of exported energy (prosumer)",
+          "manual_start_date": "Billing period start (optional)"
+        },
+        "data_description": {
+          "manual_start_date": "Leave empty to use the date from the portal. Once a year has passed since this date, the integration moves to the same day next year."
         }
       },
       "reauth_confirm": {
@@ -39,7 +47,8 @@
       "invalid_auth": "Invalid e-mail or password.",
       "no_meters": "No metering points on this account.",
       "no_billing_period": "Could not read the billing period start from the portal.",
-      "cannot_connect": "Could not reach Portal Odbiorcy Enea."
+      "cannot_connect": "Could not reach Portal Odbiorcy Enea.",
+      "invalid_start_date": "Invalid billing period start date."
     },
     "abort": {
       "reconfigure_successful": "Settings saved. The integration was reloaded.",
@@ -66,6 +75,9 @@
       },
       "period_export": {
         "name": "Energy exported (period)"
+      },
+      "period_start": {
+        "name": "Billing period start"
       }
     }
   }

@@ -5,8 +5,8 @@
 
 Home Assistant custom integration for the Polish **Portal Odbiorcy Enea**
 ([portalodbiorcy.operator.enea.pl](https://portalodbiorcy.operator.enea.pl)).
-It reads **period totals after balancing** (pobrana / oddana) and exposes three
-sensors for the current billing window.
+It reads **period totals after balancing** (pobrana / oddana) and exposes
+sensors for the current billing window, plus the billing period start in use.
 
 > **v2.0** switches the data source from eBOK (`ebok.enea.pl` cookies) to Portal
 > Odbiorcy (e-mail + password). Existing v1 entries need re-authentication.
@@ -19,7 +19,8 @@ API access follows the same Portal endpoints as
 1. **Login** — `POST /portalOdbiorcy/api/auth/login` with e-mail + password.
 2. **Billing period start** — from the PPE dashboard
    (`GET /consumptionDashboard/ppe/{id}` → `billingWeekData`), same as
-   „Początek okresu rozliczeniowego” in the portal.
+   „Początek okresu rozliczeniowego” in the portal. You can override it with an
+   optional **manual start date** in the config flow (see Configuration).
 3. **Period totals (po bilansowaniu)** — one request per series for
    `start` → `start + 1 year − 1 day` (e.g. `2026-02-01` → `2027-01-31`):
 
@@ -41,12 +42,13 @@ API access follows the same Portal endpoints as
    | Bilans energii | `(oddana × 70/80%) − pobrana` |
    | Energia pobrana (okres) | raw import (`sumConsumption`) |
    | Energia oddana (okres) | raw export (`sumConsumption`, no recovery %) |
+   | Początek okresu rozliczeniowego | date sensor: start used for the window (`source`: `manual` / `portal`) |
 
 ## Features
 
 - E-mail + password login (no browser cookie paste)
 - Period totals **po bilansowaniu**
-- Auto-detected billing period start from the portal
+- Auto-detected billing period start from the portal, or an optional manual start date
 - Refresh every 3 hours
 - Prosumer recovery **70% / 80%** on the balance sensor only
 - Reconfigure + reauth flows
@@ -77,9 +79,16 @@ API access follows the same Portal endpoints as
 
 1. Enter the **e-mail** and **password** used on Portal Odbiorcy.
 2. Choose **70%** or **80%** export recovery (prosumer net-metering).
-3. If the account has several PPEs, pick the metering point from the list.
+3. Optionally set **Początek okresu rozliczeniowego** — use it when the portal
+   reports a wrong period start. Leave it empty to use the portal date.
+   Once a year has passed since that date, the same day next year is used
+   (e.g. `2025-02-01` → `2026-02-01` → …; 29 Feb falls back to 28 Feb).
+   Change or clear it later via **Reconfigure**.
+4. If the account has several PPEs, pick the metering point from the list.
 
-The billing period start and the 3-hour refresh need no extra settings.
+The 3-hour refresh needs no extra settings. The **Początek okresu
+rozliczeniowego** sensor shows which start date is in use; its attributes list
+`source`, `manual_start_date`, `portal_start_date` and `balance_period_end`.
 
 ## Local smoke test
 

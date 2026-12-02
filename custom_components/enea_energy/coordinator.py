@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from calendar import monthrange
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -12,8 +11,10 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .billing_period import current_period_start, period_end
 from .const import (
     CONF_EXPORT_RECOVERY_PERCENT,
+    CONF_MANUAL_START_DATE,
     CONF_METER_CODE,
     CONF_METER_ID,
     CONF_PASSWORD,
@@ -37,12 +38,17 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+PERIOD_SOURCE_MANUAL = "manual"
+PERIOD_SOURCE_PORTAL = "portal"
 
-def _period_end(start: date) -> date:
-    """Last day of the billing window: start → start + 1 year − 1 day."""
-    year = start.year + 1
-    day = min(start.day, monthrange(year, start.month)[1])
-    return date(year, start.month, day) - timedelta(days=1)
+
+def _parse_date(value: Any) -> date | None:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        return None
 
 
 class EneaEnergyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -52,7 +58,8 @@ class EneaEnergyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.entry = entry
         self._meter_id = int(entry.data[CONF_METER_ID])
         self._meter_code = str(entry.data.get(CONF_METER_CODE) or self._meter_id)
-        self._start_date = date.fromisoformat(entry.data[CONF_START_DATE])
+        self._start_date = _parse_date(entry.data.get(CONF_START_DATE))
+        self._manual_start_date = _parse_date(entry.data.get(CONF_MANUAL_START_DATE))
         pct = int(entry.data.get(CONF_EXPORT_RECOVERY_PERCENT, DEFAULT_EXPORT_RECOVERY_PERCENT))
         self._export_recovery_ratio = max(0.0, min(1.0, pct / 100.0))
         self._client = EneaClient(
@@ -91,7 +98,7 @@ class EneaEnergyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             model=f"PPE {self._meter_code}",
         )
 
-    async def _async_refresh_period_start_from_portal(self) -> date:
+    async def _async_refresh_period_start_from_portal(self) -> date | None:
         try:
             client = await self._async_ensure_client()
             portal_start = await client.async_billing_period_start()
@@ -103,27 +110,43 @@ class EneaEnergyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.info(
                 "Enea: portal billing period start is now %s (was %s)",
                 portal_start.isoformat(),
-                self._start_date.isoformat(),
+                self._start_date.isoformat() if self._start_date else None,
             )
             self._start_date = portal_start
             new_data = {**self.entry.data, CONF_START_DATE: portal_start.isoformat()}
             self.hass.config_entries.async_update_entry(self.entry, data=new_data)
         return portal_start
 
+    def _resolve_period_start(self, portal_start: date | None) -> tuple[date, str]:
+        if self._manual_start_date is not None:
+            start = current_period_start(self._manual_start_date, dt_util.now().date())
+            if portal_start is not None and portal_start != start:
+                _LOGGER.debug(
+                    "Enea: using manual period start %s (portal reports %s)",
+                    start.isoformat(),
+                    portal_start.isoformat(),
+                )
+            return start, PERIOD_SOURCE_MANUAL
+        if portal_start is None:
+            raise UpdateFailed("Billing period start unknown: portal returned none.")
+        return portal_start, PERIOD_SOURCE_PORTAL
+
     async def _async_update_data(self) -> dict[str, Any]:
-        period_start = await self._async_refresh_period_start_from_portal()
-        period_end = _period_end(period_start)
+        portal_start = await self._async_refresh_period_start_from_portal()
+        period_start, period_source = self._resolve_period_start(portal_start)
+        period_last_day = period_end(period_start)
 
         _LOGGER.info(
-            "Enea portal: period totals %s → %s (po bilansowaniu)",
+            "Enea portal: period totals %s → %s (po bilansowaniu, start from %s)",
             period_start.isoformat(),
-            period_end.isoformat(),
+            period_last_day.isoformat(),
+            period_source,
         )
 
         client = await self._async_ensure_client()
         try:
             consumed, returned = await client.async_fetch_energy_range(
-                period_start, period_end, after_balancing=True
+                period_start, period_last_day, after_balancing=True
             )
             period_imp = period_total_kwh(consumed)
             period_exp = period_total_kwh(returned)
@@ -146,7 +169,12 @@ class EneaEnergyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return {
             "configured_start_date": period_start.isoformat(),
             "balance_period_start": period_start.isoformat(),
-            "balance_period_end": period_end.isoformat(),
+            "balance_period_end": period_last_day.isoformat(),
+            "period_start_source": period_source,
+            "portal_start_date": portal_start.isoformat() if portal_start else None,
+            "manual_start_date": (
+                self._manual_start_date.isoformat() if self._manual_start_date else None
+            ),
             "period_import_kwh": period_imp,
             "period_export_kwh": period_exp,
             "energy_balance_kwh": balance,
